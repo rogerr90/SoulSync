@@ -49,3 +49,35 @@ def test_only_the_scheduled_unscoped_cycle_uses_it():
     src = inspect.getsource(wp.process_wishlist_automatically)
     assert "if not scoped and not fixed_category and _backoff:" in src
     assert "pick_wishlist_turn(current_cycle, wishlist_tracks)" in src
+
+
+# -- a turn mixing never-tried tracks with retries plays the new ones ---------
+
+def _hold(cat, tracks, held):
+    return wp.hold_retries_behind_fresh(cat, tracks, held=held, limit=3)
+
+
+def test_one_new_single_does_not_drag_its_retries_along():
+    tracks = [_t('singles', 0)] + [_t('singles', 2) for _ in range(100)]
+    held = {}
+    for _ in range(3):
+        assert _hold('singles', tracks, held) == [tracks[0]]
+    # the fourth turn plays everything, and the count starts again
+    assert _hold('singles', tracks, held) == tracks
+    assert _hold('singles', tracks, held) == [tracks[0]]
+
+
+def test_a_turn_of_only_new_or_only_retries_is_played_whole():
+    held = {}
+    new = [_t('albums', 0), _t('albums', 0)]
+    old = [_t('albums', 1), _t('albums', 4)]
+    assert _hold('albums', new, held) == new
+    assert _hold('albums', old, held) == old
+    assert _hold('albums', [], held) == []
+
+
+def test_only_the_scheduled_unscoped_cycle_holds_retries():
+    src = inspect.getsource(wp.process_wishlist_automatically)
+    assert "hold_retries_behind_fresh(current_cycle, filtered_tracks)" in src
+    i = src.index("hold_retries_behind_fresh(current_cycle, filtered_tracks)")
+    assert "if not scoped and not fixed_category and _backoff:" in src[i - 200:i]
